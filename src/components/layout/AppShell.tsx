@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode, type FormEvent } from "react";
+import { useState, useEffect, type ReactNode, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -19,6 +19,8 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import type { Role } from "@prisma/client";
 import { cn, ROLE_LABELS } from "@/lib/utils";
@@ -51,10 +53,32 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedYear, setSelectedYear] = useState<string>(
     String(new Date().getFullYear())
   );
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("sirena_sidebar_collapsed");
+      if (saved === "1") setSidebarCollapsed(true);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("sirena_sidebar_collapsed", next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
 
   // Modal Ganti Password Mandiri
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
@@ -65,6 +89,21 @@ export function AppShell({
   const [pwdSuccess, setPwdSuccess] = useState<string | null>(null);
 
   const isReadOnly = user.role === "PIMPINAN";
+  const isDashboard = pathname === "/";
+  const showPendingBadge =
+    (user.role === "ADMIN" || user.role === "KATIMJA") && pendingLettersCount > 0;
+
+  const pageTitle = pathname.startsWith("/surat")
+    ? "Arsip Surat Masuk & Keluar"
+    : pathname.startsWith("/tugas")
+      ? "Disposisi & Monitoring Tugas"
+      : pathname.startsWith("/bank-data")
+        ? "Bank Data (Knowledge Base)"
+        : pathname.startsWith("/pengaturan")
+          ? "Pengguna & Pengaturan"
+          : pathname.startsWith("/pencarian")
+            ? "Pencarian Global"
+            : "Dashboard";
 
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutGrid },
@@ -72,7 +111,10 @@ export function AppShell({
       href: "/surat",
       label: "Arsip Surat",
       icon: Mail,
-      badge: pendingLettersCount > 0 ? pendingLettersCount : undefined,
+      badge: showPendingBadge ? pendingLettersCount : undefined,
+      badgeTitle: showPendingBadge
+        ? `${pendingLettersCount} surat masuk menunggu disposisi`
+        : undefined,
     },
     { href: "/tugas", label: "Disposisi & Tugas", icon: ClipboardList },
     { href: "/bank-data", label: "Bank Data", icon: FolderOpen },
@@ -118,35 +160,53 @@ export function AppShell({
     }
   }
 
-  const SidebarContent = (
+  const renderSidebarContent = (collapsed: boolean) => (
     <div className="flex h-full flex-col bg-slate-900 text-slate-200">
       {/* Brand Header */}
-      <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800/80">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-600/30">
+      <div
+        className={cn(
+          "flex items-center border-b border-slate-800/80 py-5",
+          collapsed ? "justify-center px-2" : "justify-between px-5"
+        )}
+      >
+        <Link
+          href="/"
+          title="SIRENA — Sub Perencanaan Balitbangda"
+          className="flex items-center gap-3 min-w-0"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-600/30">
             <Landmark className="h-5 w-5" />
           </div>
-          <div>
-            <div className="text-base font-bold tracking-tight text-white leading-tight">
-              SIRENA
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="text-base font-bold tracking-tight text-white leading-tight">
+                SIRENA
+              </div>
+              <div className="text-[11px] text-slate-400 leading-tight truncate">
+                Sub Perencanaan · Balitbangda
+              </div>
             </div>
-            <div className="text-[11px] text-slate-400 leading-tight">
-              Sub Perencanaan · Balitbangda
-            </div>
-          </div>
+          )}
         </Link>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          aria-label="Tutup menu"
-        >
-          <X className="h-5 w-5" />
-        </button>
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            aria-label="Tutup menu"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
       {/* Main Nav */}
-      <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto">
+      <nav
+        className={cn(
+          "flex-1 space-y-1 py-4 overflow-y-auto",
+          collapsed ? "px-2" : "px-3"
+        )}
+      >
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive =
@@ -159,24 +219,39 @@ export function AppShell({
               key={item.href}
               href={item.href}
               onClick={() => setMobileMenuOpen(false)}
+              title={
+                item.badgeTitle
+                  ? `${item.label} (${item.badgeTitle})`
+                  : item.label
+              }
               className={cn(
-                "flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
+                "relative flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors",
+                collapsed ? "justify-center px-2" : "justify-between px-3.5",
                 isActive
                   ? "bg-blue-600 text-white shadow-sm"
                   : "text-slate-300 hover:bg-slate-800 hover:text-white"
               )}
             >
               <span className="flex items-center gap-3">
-                <Icon className="h-4 w-4 shrink-0" />
-                {item.label}
+                <span className="relative flex items-center justify-center">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {collapsed && item.badge !== undefined && (
+                    <span
+                      title={item.badgeTitle}
+                      className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-slate-900"
+                    />
+                  )}
+                </span>
+                {!collapsed && item.label}
               </span>
-              {item.badge !== undefined && (
+              {!collapsed && item.badge !== undefined && (
                 <span
+                  title={item.badgeTitle}
                   className={cn(
                     "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
                     isActive
-                      ? "bg-white/20 text-white"
-                      : "bg-blue-600 text-white"
+                      ? "bg-amber-300/25 text-amber-100 border border-amber-300/40"
+                      : "bg-amber-400/20 text-amber-300 border border-amber-400/30"
                   )}
                 >
                   {item.badge}
@@ -193,55 +268,82 @@ export function AppShell({
             <Link
               href="/pengaturan"
               onClick={() => setMobileMenuOpen(false)}
+              title="Pengguna & Pengaturan"
               className={cn(
-                "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
+                "flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors",
+                collapsed ? "justify-center px-2" : "gap-3 px-3.5",
                 pathname.startsWith("/pengaturan")
                   ? "bg-blue-600 text-white shadow-sm"
                   : "text-slate-300 hover:bg-slate-800 hover:text-white"
               )}
             >
               <Settings className="h-4 w-4 shrink-0" />
-              Pengguna &amp; Pengaturan
+              {!collapsed && <span>Pengguna &amp; Pengaturan</span>}
             </Link>
           </>
         )}
       </nav>
 
       {/* Bottom Profile Card */}
-      <div className="border-t border-slate-800 p-3">
-        <div className="flex items-center gap-2.5 rounded-xl bg-slate-800/70 p-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setPwdError(null);
-              setPwdSuccess(null);
-              setPwdModalOpen(true);
-            }}
-            title="Klik untuk ganti password"
-            className="flex flex-1 items-center gap-2.5 text-left min-w-0 group"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+      <div className={cn("border-t border-slate-800", collapsed ? "p-2" : "p-3")}>
+        {collapsed ? (
+          <div className="flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPwdError(null);
+                setPwdSuccess(null);
+                setPwdModalOpen(true);
+              }}
+              title={`${user.fullName} (${ROLE_LABELS[user.role]}) — Klik untuk ganti password`}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white hover:bg-blue-500 transition"
+            >
               {getInitials(user.fullName)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-semibold text-white group-hover:text-blue-300 transition">
-                {user.fullName}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Keluar"
+              className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5 rounded-xl bg-slate-800/70 p-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setPwdError(null);
+                setPwdSuccess(null);
+                setPwdModalOpen(true);
+              }}
+              title="Klik untuk ganti password"
+              className="flex flex-1 items-center gap-2.5 text-left min-w-0 group"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+                {getInitials(user.fullName)}
               </div>
-              <div className="mt-0.5 inline-flex items-center rounded-md bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-medium text-blue-300">
-                {ROLE_LABELS[user.role]}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-semibold text-white group-hover:text-blue-300 transition">
+                  {user.fullName}
+                </div>
+                <div className="mt-0.5 inline-flex items-center rounded-md bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-medium text-blue-300">
+                  {ROLE_LABELS[user.role]}
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Keluar"
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-700 hover:text-white transition"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Keluar"
+              className="rounded-lg p-2 text-slate-400 hover:bg-slate-700 hover:text-white transition"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -249,8 +351,13 @@ export function AppShell({
   return (
     <div className="min-h-screen flex bg-slate-50">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-[260px]">
-        {SidebarContent}
+      <aside
+        className={cn(
+          "hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block transition-all duration-200",
+          sidebarCollapsed ? "lg:w-[72px]" : "lg:w-[260px]"
+        )}
+      >
+        {renderSidebarContent(sidebarCollapsed)}
       </aside>
 
       {/* Mobile Sidebar Drawer */}
@@ -261,61 +368,99 @@ export function AppShell({
             onClick={() => setMobileMenuOpen(false)}
           />
           <div className="relative z-10 w-[260px] max-w-[80vw] h-full shadow-2xl">
-            {SidebarContent}
+            {renderSidebarContent(false)}
           </div>
         </div>
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-[260px] pb-16 lg:pb-0">
+      <div
+        className={cn(
+          "flex-1 flex flex-col min-w-0 pb-16 lg:pb-0 transition-all duration-200",
+          sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-[260px]"
+        )}
+      >
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 backdrop-blur px-4 sm:px-6">
-          <div className="flex items-center gap-3 flex-1 max-w-xl">
+        <header className="sticky top-0 z-20 flex h-14 sm:h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 backdrop-blur px-4 sm:px-6">
+          <div className="flex items-center gap-2.5 flex-1 max-w-xl min-w-0">
+            {/* Mobile Menu Button */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+              className="lg:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 shrink-0"
               aria-label="Buka menu"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <form onSubmit={handleGlobalSearch} className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari surat, tugas, atau dokumen bank data..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition"
-              />
-            </form>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <select
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              aria-label="Pilih Tahun"
-              className="hidden sm:block rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:border-blue-500 focus:outline-none"
+            {/* Desktop Mini Sidebar Toggle */}
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              title={sidebarCollapsed ? "Tampilkan sidebar penuh" : "Ciutkan sidebar (mode mini)"}
+              aria-label={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+              className="hidden lg:inline-flex rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition shrink-0"
             >
-              <option value="2027">Tahun 2027</option>
-              <option value="2026">Tahun 2026</option>
-              <option value="2025">Tahun 2025</option>
-              <option value="2024">Tahun 2024</option>
-            </select>
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
 
-            {!isReadOnly && (
-              <Link
-                href="/tugas?new=1"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition"
-              >
-                <Plus className="h-4 w-4" />
-                <span className="hidden sm:inline">Buat Disposisi</span>
-                <span className="sm:hidden">Tugas</span>
-              </Link>
+            {isDashboard ? (
+              <form onSubmit={handleGlobalSearch} className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari surat, tugas, atau dokumen bank data..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition"
+                />
+              </form>
+            ) : (
+              <span className="text-sm font-semibold text-slate-700 truncate">
+                {pageTitle}
+              </span>
             )}
           </div>
+
+          {isDashboard ? (
+            <div className="flex items-center gap-2.5">
+              <select
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(e.target.value)}
+                aria-label="Pilih Tahun"
+                className="hidden sm:block rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:border-blue-500 focus:outline-none"
+              >
+                <option value="2027">Tahun 2027</option>
+                <option value="2026">Tahun 2026</option>
+                <option value="2025">Tahun 2025</option>
+                <option value="2024">Tahun 2024</option>
+              </select>
+
+              {!isReadOnly && (
+                <Link
+                  href="/tugas?new=1"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span className="hidden sm:inline">Buat Disposisi</span>
+                  <span className="sm:hidden">Tugas</span>
+                </Link>
+              )}
+            </div>
+          ) : (
+            <Link
+              href="/pencarian"
+              title="Pencarian Global Lintas Modul"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition shrink-0"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Cari Global</span>
+            </Link>
+          )}
         </header>
 
         {/* Page Content */}

@@ -59,6 +59,15 @@ export async function GET(request: Request) {
     ...(typeParam === "MASUK" && dispositionStatus === "pending"
       ? { dispositions: { none: {} } }
       : {}),
+    ...(typeParam === "MASUK" && dispositionStatus === "in_progress"
+      ? { dispositions: { some: { status: { not: "SELESAI" } } } }
+      : {}),
+    ...(typeParam === "MASUK" && dispositionStatus === "done"
+      ? {
+          dispositions: { some: {} },
+          NOT: { dispositions: { some: { status: { not: "SELESAI" } } } },
+        }
+      : {}),
     ...(typeParam === "MASUK" && dispositionStatus === "disposed"
       ? { dispositions: { some: {} } }
       : {}),
@@ -110,9 +119,11 @@ export async function GET(request: Request) {
     l.subject,
     l.category?.name || "-",
     l.type === "MASUK"
-      ? l.dispositions.length > 0
-        ? `Sudah Didisposisi (${l.dispositions.length})`
-        : "Menunggu Disposisi"
+      ? l.dispositions.length === 0
+        ? "Menunggu Disposisi"
+        : l.dispositions.every((d) => d.status === "SELESAI")
+          ? `Selesai Ditindaklanjuti (${l.dispositions.length})`
+          : `Sedang Ditindaklanjuti (${l.dispositions.length})`
       : "-",
     l.attachments.length,
     l.createdBy.fullName,

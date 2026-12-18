@@ -219,6 +219,29 @@ export function TugasClient({
 
   const initialLoadRef = useRef(true);
 
+  function isMyTask(task: TaskListItem): boolean {
+    return (
+      task.assignees.some((a) => a.user.id === currentUser.id) ||
+      task.subTasks.some((s) => s.assigneeId === currentUser.id)
+    );
+  }
+
+  function canEditTask(task: TaskListItem): boolean {
+    if (isReadOnly) return false;
+    return (
+      currentUser.role === "ADMIN" ||
+      currentUser.role === "KATIMJA" ||
+      isMyTask(task)
+    );
+  }
+
+  useEffect(() => {
+    if (searchParams.get("new") === "1" && !isReadOnly) {
+      openCreateModal();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   function showToast(type: "success" | "error", text: string) {
     setToast({ type, text });
     setTimeout(() => setToast(null), 4000);
@@ -360,7 +383,7 @@ export function TugasClient({
   }
 
   function requestStatusChange(task: TaskListItem, nextStatus: TaskStatus) {
-    if (isReadOnly || task.status === nextStatus) return;
+    if (!canEditTask(task) || task.status === nextStatus) return;
 
     // Soft confirmation when moving to SELESAI without any FINAL document
     const hasFinalDoc = task.attachments.some((a) => a.docStage === "FINAL");
@@ -398,10 +421,10 @@ export function TugasClient({
   }
 
   // Drag-and-Drop Handlers (Desktop Kanban)
-  function handleDragStart(e: DragEvent, taskId: string) {
-    if (isReadOnly) return;
-    setDraggingTaskId(taskId);
-    e.dataTransfer.setData("text/plain", taskId);
+  function handleDragStart(e: DragEvent, task: TaskListItem) {
+    if (!canEditTask(task)) return;
+    setDraggingTaskId(task.id);
+    e.dataTransfer.setData("text/plain", task.id);
     e.dataTransfer.effectAllowed = "move";
   }
 
@@ -744,24 +767,32 @@ export function TugasClient({
                         );
                         const urgent = isDeadlineUrgent(task.deadline, task.status);
                         const prio = PRIORITY_STYLE[task.priority];
+                        const mine = isMyTask(task);
+                        const editable = canEditTask(task);
 
                         return (
                           <div
                             key={task.id}
-                            draggable={!isReadOnly}
-                            onDragStart={(e) => handleDragStart(e, task.id)}
+                            draggable={editable}
+                            onDragStart={(e) => handleDragStart(e, task)}
                             onDragEnd={() => {
                               setDraggingTaskId(null);
                               setDragOverStatus(null);
                             }}
                             className={cn(
                               "group rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs hover:border-blue-300 hover:shadow-sm transition",
+                              mine && "border-l-4 border-l-blue-600",
                               draggingTaskId === task.id && "opacity-50"
                             )}
                           >
                             {/* Top Meta */}
                             <div className="flex items-start justify-between gap-1.5 mb-1.5">
                               <div className="flex flex-wrap items-center gap-1">
+                                {mine && (
+                                  <span className="rounded-md bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                    Tugas Anda
+                                  </span>
+                                )}
                                 <span
                                   className={cn(
                                     "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
@@ -793,7 +824,7 @@ export function TugasClient({
                                 )}
                               </div>
 
-                              {!isReadOnly && (
+                              {editable && (
                                 <GripVertical className="h-3.5 w-3.5 text-slate-300 group-hover:text-slate-500 cursor-grab shrink-0 hidden md:block" />
                               )}
                             </div>
@@ -891,7 +922,7 @@ export function TugasClient({
                                 </span>
                               )}
 
-                              {!isReadOnly && (
+                              {editable ? (
                                 <select
                                   aria-label="Ubah status cepat"
                                   value={task.status}
@@ -905,6 +936,16 @@ export function TugasClient({
                                   <option value="REVISI">Revisi</option>
                                   <option value="SELESAI">Selesai</option>
                                 </select>
+                              ) : (
+                                <span
+                                  title="Hanya PIC, Katimja, atau Admin yang dapat mengubah status"
+                                  className={cn(
+                                    "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                                    col.badgeClass
+                                  )}
+                                >
+                                  {col.label}
+                                </span>
                               )}
                             </div>
                           </div>
@@ -947,11 +988,27 @@ export function TugasClient({
                       const doneSubs = task.subTasks.filter((s) => s.isDone).length;
                       const urgent = isDeadlineUrgent(task.deadline, task.status);
                       const prio = PRIORITY_STYLE[task.priority];
+                      const mine = isMyTask(task);
+                      const editable = canEditTask(task);
+                      const statusCol =
+                        KANBAN_COLUMNS.find((c) => c.status === task.status) ??
+                        KANBAN_COLUMNS[0];
 
                       return (
-                        <tr key={task.id} className="hover:bg-slate-50/60 transition">
+                        <tr
+                          key={task.id}
+                          className={cn(
+                            "hover:bg-slate-50/60 transition",
+                            mine && "bg-blue-50/20"
+                          )}
+                        >
                           <td className="py-3.5 pl-5 pr-3 max-w-md">
                             <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                              {mine && (
+                                <span className="rounded-md bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                  Tugas Anda
+                                </span>
+                              )}
                               <span
                                 className={cn(
                                   "rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
@@ -1025,9 +1082,15 @@ export function TugasClient({
                           </td>
 
                           <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
-                            {isReadOnly ? (
-                              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                                {task.status}
+                            {!editable ? (
+                              <span
+                                title="Hanya PIC, Katimja, atau Admin yang dapat mengubah status"
+                                className={cn(
+                                  "inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold",
+                                  statusCol.badgeClass
+                                )}
+                              >
+                                {statusCol.label}
                               </span>
                             ) : (
                               <select

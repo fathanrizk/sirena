@@ -179,9 +179,33 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
-  const existing = await prisma.task.findUnique({ where: { id } });
+  const existing = await prisma.task.findUnique({
+    where: { id },
+    include: {
+      assignees: { select: { userId: true } },
+      subTasks: { select: { assigneeId: true } },
+    },
+  });
   if (!existing) {
     return NextResponse.json({ error: "Tugas tidak ditemukan." }, { status: 404 });
+  }
+
+  const isAssignedPic =
+    existing.assignees.some((a) => a.userId === currentUser.id) ||
+    existing.subTasks.some((s) => s.assigneeId === currentUser.id);
+  const canUpdateTask =
+    currentUser.role === "ADMIN" ||
+    currentUser.role === "KATIMJA" ||
+    isAssignedPic;
+
+  if (!canUpdateTask) {
+    return NextResponse.json(
+      {
+        error:
+          "Hanya Admin, Katimja, atau PIC yang ditunjuk yang dapat mengubah status atau progres tugas ini.",
+      },
+      { status: 403 }
+    );
   }
 
   try {

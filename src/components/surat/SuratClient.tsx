@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, type FormEvent, type ChangeEvent } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Mail,
@@ -781,7 +782,8 @@ export function SuratClient({
               >
                 <option value="all">Semua Status</option>
                 <option value="pending">Menunggu Disposisi</option>
-                <option value="disposed">Sudah Didisposisi</option>
+                <option value="in_progress">Sedang Ditindaklanjuti</option>
+                <option value="done">Selesai Ditindaklanjuti</option>
               </select>
             </div>
           )}
@@ -983,12 +985,37 @@ export function SuratClient({
                                 <Clock className="h-3 w-3" />
                                 Menunggu Disposisi
                               </span>
+                            ) : letter.dispositions.every(
+                                (d) => d.status === "SELESAI"
+                              ) ? (
+                              <div className="space-y-1">
+                                <Link
+                                  href={`/tugas/${letter.dispositions[0].id}`}
+                                  title="Klik untuk membuka Detail Tugas & Dokumen Final"
+                                  className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 transition"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Selesai Ditindaklanjuti
+                                </Link>
+                                {letter.dispositions[0]?.assignees.length > 0 && (
+                                  <p className="text-[11px] text-slate-500 max-w-[180px] truncate">
+                                    PIC:{" "}
+                                    {letter.dispositions[0].assignees
+                                      .map((a) => a.user.fullName)
+                                      .join(", ")}
+                                  </p>
+                                )}
+                              </div>
                             ) : (
                               <div className="space-y-1">
-                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Sudah Didisposisi ({letter.dispositions.length})
-                                </span>
+                                <Link
+                                  href={`/tugas/${letter.dispositions[0].id}`}
+                                  title="Klik untuk memantau progres di Detail Tugas"
+                                  className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 transition"
+                                >
+                                  <Clock className="h-3 w-3" />
+                                  Sedang Ditindaklanjuti ({letter.dispositions.length})
+                                </Link>
                                 {letter.dispositions[0]?.assignees.length > 0 && (
                                   <p className="text-[11px] text-slate-500 max-w-[180px] truncate">
                                     PIC:{" "}
@@ -1088,10 +1115,20 @@ export function SuratClient({
                           <span className="shrink-0 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                             Menunggu
                           </span>
+                        ) : letter.dispositions.every((d) => d.status === "SELESAI") ? (
+                          <Link
+                            href={`/tugas/${letter.dispositions[0].id}`}
+                            className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
+                          >
+                            Selesai
+                          </Link>
                         ) : (
-                          <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                            Didisposisi
-                          </span>
+                          <Link
+                            href={`/tugas/${letter.dispositions[0].id}`}
+                            className="shrink-0 rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-semibold text-sky-700"
+                          >
+                            Ditindaklanjuti
+                          </Link>
                         ))}
                     </div>
 

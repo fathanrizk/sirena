@@ -173,6 +173,14 @@ export function TaskDetailClient({
       initialTask.createdById === currentUser.id);
 
   const [task, setTask] = useState<DetailTask>(initialTask);
+  const isAssignedPic =
+    task.assignees.some((a) => a.user.id === currentUser.id) ||
+    task.subTasks.some((s) => s.assigneeId === currentUser.id);
+  const canModifyTask =
+    !isReadOnly &&
+    (currentUser.role === "ADMIN" ||
+      currentUser.role === "KATIMJA" ||
+      isAssignedPic);
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(
     null
   );
@@ -254,7 +262,7 @@ export function TaskDetailClient({
   }
 
   function requestStatusChange(nextStatus: TaskStatus) {
-    if (isReadOnly || task.status === nextStatus) return;
+    if (!canModifyTask || task.status === nextStatus) return;
     const hasFinal =
       task.attachments.some((a) => a.docStage === "FINAL") ||
       task.subTasks.some((s) => s.attachments.some((a) => a.docStage === "FINAL"));
@@ -309,7 +317,7 @@ export function TaskDetailClient({
   }
 
   async function handleToggleSubTask(sub: DetailSubTask) {
-    if (isReadOnly) return;
+    if (!canModifyTask) return;
     const prevTask = task;
     // Optimistic UI toggle so checkbox responds immediately
     setTask((curr) => ({
@@ -670,7 +678,7 @@ export function TaskDetailClient({
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!isReadOnly && (
+            {canModifyTask ? (
               <>
                 <select
                   aria-label="Ubah status tugas"
@@ -696,6 +704,16 @@ export function TaskDetailClient({
                   Edit
                 </button>
               </>
+            ) : (
+              <span
+                title="Hanya PIC yang ditunjuk, Katimja, atau Admin yang dapat mengubah status tugas ini"
+                className={cn(
+                  "inline-flex items-center rounded-xl border px-3 py-1.5 text-xs font-bold",
+                  STATUS_BADGE[task.status].className
+                )}
+              >
+                Status: {STATUS_BADGE[task.status].label} (Lihat Saja)
+              </span>
             )}
 
             {canDeleteTask && (
@@ -841,9 +859,9 @@ export function TaskDetailClient({
                       <div className="flex items-start justify-between gap-2">
                         <button
                           type="button"
-                          disabled={isReadOnly}
+                          disabled={!canModifyTask}
                           onClick={() => handleToggleSubTask(sub)}
-                          className="flex items-start gap-2.5 text-left min-w-0 flex-1"
+                          className="flex items-start gap-2.5 text-left min-w-0 flex-1 disabled:cursor-default"
                         >
                           {sub.isDone ? (
                             <CheckSquare className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -869,7 +887,7 @@ export function TaskDetailClient({
                           </div>
                         </button>
 
-                        {!isReadOnly && (
+                        {canModifyTask && (
                           <div className="flex items-center gap-1 shrink-0">
                             <label
                               title="Upload file khusus bab ini"
@@ -921,7 +939,7 @@ export function TaskDetailClient({
                                 <Paperclip className="h-3 w-3 shrink-0" />
                                 <span className="truncate">{att.fileName}</span>
                               </button>
-                              {!isReadOnly && (
+                              {canModifyTask && (
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteAttachment(att)}
@@ -939,7 +957,7 @@ export function TaskDetailClient({
                 </div>
               )}
 
-              {!isReadOnly && (
+              {canModifyTask && (
                 <form
                   onSubmit={handleAddSubTask}
                   className="flex flex-col gap-2 sm:flex-row"
@@ -987,7 +1005,7 @@ export function TaskDetailClient({
                 </p>
               </div>
 
-              {!isReadOnly && (
+              {canModifyTask && (
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-slate-600">
@@ -1155,7 +1173,7 @@ export function TaskDetailClient({
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
-                          {!isReadOnly && att.docStage === "FINAL" && (
+                          {canModifyTask && att.docStage === "FINAL" && (
                             <button
                               type="button"
                               onClick={() => openPublishModal(att)}
@@ -1180,7 +1198,7 @@ export function TaskDetailClient({
                           >
                             <Eye className="h-4 w-4" />
                           </button>
-                          {!isReadOnly && (
+                          {canModifyTask && (
                             <button
                               type="button"
                               onClick={() => handleDeleteAttachment(att)}
@@ -1210,7 +1228,7 @@ export function TaskDetailClient({
                     resmi.
                   </p>
                 </div>
-                {!isReadOnly && (
+                {canModifyTask && (
                   <button
                     type="button"
                     onClick={() => setOutModalOpen(true)}

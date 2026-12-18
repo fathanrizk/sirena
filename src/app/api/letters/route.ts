@@ -96,6 +96,15 @@ export async function GET(request: Request) {
     ...(typeParam === "MASUK" && dispositionStatus === "pending"
       ? { dispositions: { none: {} } }
       : {}),
+    ...(typeParam === "MASUK" && dispositionStatus === "in_progress"
+      ? { dispositions: { some: { status: { not: "SELESAI" } } } }
+      : {}),
+    ...(typeParam === "MASUK" && dispositionStatus === "done"
+      ? {
+          dispositions: { some: {} },
+          NOT: { dispositions: { some: { status: { not: "SELESAI" } } } },
+        }
+      : {}),
     ...(typeParam === "MASUK" && dispositionStatus === "disposed"
       ? { dispositions: { some: {} } }
       : {}),
