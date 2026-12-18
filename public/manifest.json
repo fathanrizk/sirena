@@ -1,0 +1,19 @@
+{
+  "name": "SIRENA — Sistem Informasi & Arsip Perencanaan",
+  "short_name": "SIRENA",
+  "description": "Sistem Monitoring Disposisi, Arsip Surat, dan Bank Data Sub Perencanaan Balitbangda Provinsi Lampung",
+  "lang": "id",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

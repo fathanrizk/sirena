@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  KATIMJA
+  STAF
+  PIMPINAN
+}
+
+enum CategoryScope {
+  SURAT
+  TUGAS
+  BANK_DATA
+}
+
+enum LetterType {
+  MASUK
+  KELUAR
+}
+
+enum TaskSourceType {
+  SURAT_MASUK
+  NON_SURAT
+}
+
+enum TaskStatus {
+  BARU
+  DIKERJAKAN
+  REVISI
+  SELESAI
+}
+
+enum TaskPriority {
+  NORMAL
+  PENTING
+  MENDESAK
+}
+
+enum StorageType {
+  GDRIVE
+  EXTERNAL_LINK
+}
+
+enum DocStage {
+  LAMPIRAN
+  DRAF
+  FINAL
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  fullName     String
+  position     String?
+  role         Role     @default(STAF)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdLetters     Letter[]            @relation("LetterCreator")
+  createdTasks       Task[]              @relation("TaskCreator")
+  taskAssignments    TaskAssignee[]
+  subTaskAssignments SubTask[]           @relation("SubTaskAssignee")
+  taskLogs           TaskLog[]
+  attachments        Attachment[]
+  knowledgeDocuments KnowledgeDocument[]
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model Category {
+  id        String        @id @default(cuid())
+  name      String
+  scope     CategoryScope
+  isActive  Boolean       @default(true)
+  createdAt DateTime      @default(now())
+
+  letters            Letter[]
+  tasks              Task[]
+  knowledgeDocuments KnowledgeDocument[]
+
+  @@unique([name, scope])
+  @@index([scope, isActive])
+}
+
+model Letter {
+  id                String     @id @default(cuid())
+  type              LetterType
+  letterNumber      String
+  letterDate        DateTime
+  receivedDate      DateTime?
+  senderOrRecipient String
+  subject           String
+  notes             String?
+  year              Int
+  categoryId        String?
+  sourceTaskId      String?
+  createdById       String
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  category       Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceTask     Task?        @relation("TaskOutputLetters", fields: [sourceTaskId], references: [id], onDelete: SetNull)
+  createdBy      User         @relation("LetterCreator", fields: [createdById], references: [id])
+  dispositions   Task[]       @relation("LetterDispositions")
+  attachments    Attachment[]
+
+  @@index([type, year])
+  @@index([categoryId])
+  @@index([letterNumber])
+}
+
+model Task {
+  id             String         @id @default(cuid())
+  title          String
+  description    String?
+  sourceType     TaskSourceType @default(SURAT_MASUK)
+  sourceLetterId String?
+  categoryId     String?
+  year           Int
+  status         TaskStatus     @default(BARU)
+  priority       TaskPriority   @default(NORMAL)
+  deadline       DateTime?
+  createdById    String
+  completedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  sourceLetter  Letter?        @relation("LetterDispositions", fields: [sourceLetterId], references: [id], onDelete: SetNull)
+  outputLetters Letter[]       @relation("TaskOutputLetters")
+  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdBy     User           @relation("TaskCreator", fields: [createdById], references: [id])
+  assignees     TaskAssignee[]
+  subTasks      SubTask[]
+  logs          TaskLog[]
+  attachments   Attachment[]
+
+  @@index([year, status])
+  @@index([deadline])
+  @@index([sourceLetterId])
+}
+
+model TaskAssignee {
+  id         String   @id @default(cuid())
+  taskId     String
+  userId     String
+  assignedAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@index([userId])
+}
+
+model SubTask {
+  id         String   @id @default(cuid())
+  taskId     String
+  title      String
+  assigneeId String?
+  isDone     Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  task        Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  assignee    User?        @relation("SubTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  attachments Attachment[]
+
+  @@index([taskId])
+}
+
+model TaskLog {
+  id             String     @id @default(cuid())
+  taskId         String
+  userId         String
+  note           String
+  statusSnapshot TaskStatus
+  createdAt      DateTime   @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([taskId, createdAt])
+}
+
+model Attachment {
+  id           String      @id @default(cuid())
+  fileName     String
+  mimeType     String?
+  fileSize     Int?
+  storageType  StorageType @default(GDRIVE)
+  driveFileId  String?
+  fileUrl      String
+  docStage     DocStage    @default(LAMPIRAN)
+  taskId       String?
+  subTaskId    String?
+  letterId     String?
+  uploadedById String
+  createdAt    DateTime    @default(now())
+
+  task       Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  subTask    SubTask? @relation(fields: [subTaskId], references: [id], onDelete: Cascade)
+  letter     Letter?  @relation(fields: [letterId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation(fields: [uploadedById], references: [id])
+
+  @@index([taskId])
+  @@index([subTaskId])
+  @@index([letterId])
+}
+
+model KnowledgeDocument {
+  id           String      @id @default(cuid())
+  title        String
+  description  String?
+  tags         String?
+  year         Int
+  categoryId   String?
+  storageType  StorageType @default(GDRIVE)
+  driveFileId  String?
+  fileUrl      String
+  fileName     String
+  mimeType     String?
+  fileSize     Int?
+  uploadedById String
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  uploadedBy User      @relation(fields: [uploadedById], references: [id])
+
+  @@index([year, categoryId])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
