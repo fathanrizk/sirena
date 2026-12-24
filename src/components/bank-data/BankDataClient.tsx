@@ -107,13 +107,7 @@ export function BankDataClient({
   const [formTags, setFormTags] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [uploadMode, setUploadMode] = useState<"GDRIVE" | "EXTERNAL_LINK">("GDRIVE");
-  const [uploadedFile, setUploadedFile] = useState<{
-    driveFileId: string;
-    fileUrl: string;
-    fileName: string;
-    mimeType: string;
-    fileSize: number;
-  } | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [extUrl, setExtUrl] = useState("");
   const [extFileName, setExtFileName] = useState("");
@@ -179,7 +173,7 @@ export function BankDataClient({
     setFormTags("");
     setFormDescription("");
     setUploadMode(googleDriveConfigured ? "GDRIVE" : "EXTERNAL_LINK");
-    setUploadedFile(null);
+    setSelectedFile(null);
     setUploadProgress(null);
     setExtUrl("");
     setExtFileName("");
@@ -196,7 +190,7 @@ export function BankDataClient({
     setModalOpen(true);
   }
 
-  async function handleFileSelected(e: ChangeEvent<HTMLInputElement>) {
+  function handleFileSelected(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -206,33 +200,10 @@ export function BankDataClient({
       return;
     }
 
-    setUploadProgress(5);
-    try {
-      const yearNum = Number(formYear) || defaultYear;
-      const uploaded = await uploadFileToDrive({
-        file,
-        year: yearNum,
-        moduleFolder: "Bank-Data",
-        docStage: "FINAL",
-        onProgress: (pct) => setUploadProgress(pct),
-      });
-
-      setUploadedFile({
-        driveFileId: uploaded.driveFileId,
-        fileUrl: uploaded.fileUrl,
-        fileName: uploaded.fileName,
-        mimeType: uploaded.mimeType,
-        fileSize: uploaded.fileSize,
-      });
-
-      if (!formTitle.trim()) {
-        setFormTitle(file.name.replace(/\.[^.]+$/, ""));
-      }
-      showToast("success", `File "${uploaded.fileName}" berhasil diunggah ke Google Drive.`);
-    } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Gagal unggah file.");
-    } finally {
-      setUploadProgress(null);
+    // Hold file in browser memory — only upload to Google Drive when user clicks Save!
+    setSelectedFile(file);
+    if (!formTitle.trim()) {
+      setFormTitle(file.name.replace(/\.[^.]+$/, ""));
     }
   }
 
@@ -263,19 +234,32 @@ export function BankDataClient({
       } else {
         let payload;
         if (uploadMode === "GDRIVE") {
-          if (!uploadedFile) {
-            showToast("error", "Silakan pilih dan unggah file terlebih dahulu.");
+          if (!selectedFile) {
+            showToast("error", "Silakan pilih file terlebih dahulu.");
             setSaving(false);
             return;
           }
+          setUploadProgress(5);
+          const yearNum = Number(formYear) || defaultYear;
+          const uploaded = await uploadFileToDrive({
+            file: selectedFile,
+            year: yearNum,
+            moduleFolder: "Bank-Data",
+            docStage: "FINAL",
+            onProgress: (pct) => setUploadProgress(pct),
+          });
           payload = {
             title: formTitle,
-            year: Number(formYear) || defaultYear,
+            year: yearNum,
             categoryId: formCategoryId || null,
             tags: formTags || null,
             description: formDescription || null,
             storageType: "GDRIVE",
-            ...uploadedFile,
+            driveFileId: uploaded.driveFileId,
+            fileUrl: uploaded.fileUrl,
+            fileName: uploaded.fileName,
+            mimeType: uploaded.mimeType,
+            fileSize: uploaded.fileSize,
           };
         } else {
           const url = extUrl.trim();
@@ -312,11 +296,13 @@ export function BankDataClient({
       }
 
       setModalOpen(false);
+      setSelectedFile(null);
       await fetchDocuments(1);
       setPage(1);
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Terjadi kesalahan.");
     } finally {
+      setUploadProgress(null);
       setSaving(false);
     }
   }
@@ -753,13 +739,13 @@ export function BankDataClient({
                       />
                       <button
                         type="button"
-                        disabled={uploadProgress !== null}
+                        disabled={saving || uploadProgress !== null}
                         onClick={() => fileInputRef.current?.click()}
                         className="w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-blue-300 bg-white py-4 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50/60 transition"
                       >
                         <Upload className="h-4 w-4" />
-                        {uploadedFile
-                          ? `Ganti File (${uploadedFile.fileName})`
+                        {selectedFile
+                          ? `Ganti File (${selectedFile.name})`
                           : "Pilih File PDF / Word / Excel / Gambar"}
                       </button>
 
@@ -778,11 +764,24 @@ export function BankDataClient({
                         </div>
                       )}
 
-                      {uploadedFile && (
-                        <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                          {uploadedFile.fileName} ({formatFileSize(uploadedFile.fileSize)})
-                        </p>
+                      {selectedFile && uploadProgress === null && (
+                        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 text-xs">
+                          <span className="flex items-center gap-1.5 font-medium text-blue-800 truncate">
+                            <FileText className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{selectedFile.name}</span>
+                            <span className="shrink-0 text-[11px] text-blue-600">
+                              ({formatFileSize(selectedFile.size)} · diunggah saat Simpan)
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFile(null)}
+                            title="Batalkan pilihan file"
+                            className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       )}
                     </div>
                   ) : (

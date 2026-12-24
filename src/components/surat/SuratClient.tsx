@@ -195,6 +195,9 @@ export function SuratClient({
   const [existingAttachments, setExistingAttachments] = useState<LetterAttachmentItem[]>(
     []
   );
+  const [stagedFiles, setStagedFiles] = useState<Array<{ tempId: string; file: File }>>(
+    []
+  );
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [uploadingItems, setUploadingItems] = useState<UploadingItem[]>([]);
   const [showLinkInput, setShowLinkInput] = useState(false);
@@ -304,6 +307,7 @@ export function SuratClient({
     setFormCategoryId("");
     setFormNotes("");
     setExistingAttachments([]);
+    setStagedFiles([]);
     setPendingAttachments([]);
     setUploadingItems([]);
     setShowLinkInput(false);
@@ -323,6 +327,7 @@ export function SuratClient({
     setFormCategoryId(letter.categoryId || "");
     setFormNotes(letter.notes || "");
     setExistingAttachments(letter.attachments);
+    setStagedFiles([]);
     setPendingAttachments([]);
     setUploadingItems([]);
     setShowLinkInput(false);
@@ -331,7 +336,7 @@ export function SuratClient({
     setLetterModalOpen(true);
   }
 
-  async function handleFilesSelected(e: ChangeEvent<HTMLInputElement>) {
+  function handleFilesSelected(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []);
     e.target.value = "";
     if (files.length === 0) return;
@@ -344,56 +349,14 @@ export function SuratClient({
       return;
     }
 
-    const parsedYear = formLetterDate
-      ? new Date(formLetterDate).getFullYear()
-      : defaultYear;
-    const moduleFolder = formType === "MASUK" ? "Surat-Masuk" : "Surat-Keluar";
-
-    for (const file of files) {
-      const uploadId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      setUploadingItems((prev) => [
-        ...prev,
-        { id: uploadId, fileName: file.name, progress: 5 },
-      ]);
-
-      try {
-        const uploaded: UploadedAttachmentPayload = await uploadFileToDrive({
-          file,
-          year: Number.isInteger(parsedYear) ? parsedYear : defaultYear,
-          moduleFolder,
-          docStage: "LAMPIRAN",
-          onProgress: (pct) => {
-            setUploadingItems((prev) =>
-              prev.map((item) =>
-                item.id === uploadId ? { ...item, progress: pct } : item
-              )
-            );
-          },
-        });
-
-        setPendingAttachments((prev) => [
-          ...prev,
-          {
-            tempId: uploadId,
-            fileName: uploaded.fileName,
-            mimeType: uploaded.mimeType,
-            fileSize: uploaded.fileSize,
-            storageType: "GDRIVE",
-            driveFileId: uploaded.driveFileId,
-            fileUrl: uploaded.fileUrl,
-            docStage: "LAMPIRAN",
-            compressedFrom: uploaded.compressedFrom,
-          },
-        ]);
-      } catch (err) {
-        showToast(
-          "error",
-          `Gagal unggah ${file.name}: ${err instanceof Error ? err.message : "Error"}`
-        );
-      } finally {
-        setUploadingItems((prev) => prev.filter((item) => item.id !== uploadId));
-      }
-    }
+    // Hold selected files in browser memory — only upload to Google Drive when user clicks Save!
+    setStagedFiles((prev) => [
+      ...prev,
+      ...files.map((file) => ({
+        tempId: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        file,
+      })),
+    ]);
   }
 
   function handleAddExternalLink() {
@@ -452,7 +415,43 @@ export function SuratClient({
 
     setSavingLetter(true);
     try {
-      const attachmentsPayload = pendingAttachments.map((a) => ({
+      // Upload staged files to Google Drive only on Save (prevents orphan files if cancelled)
+      const newlyUploaded: PendingAttachment[] = [];
+      if (stagedFiles.length > 0) {
+        const parsedYear = formLetterDate
+          ? new Date(formLetterDate).getFullYear()
+          : defaultYear;
+        const moduleFolder = formType === "MASUK" ? "Surat-Masuk" : "Surat-Keluar";
+
+        for (const item of stagedFiles) {
+          setUploadingItems([{ id: item.tempId, fileName: item.file.name, progress: 5 }]);
+          const uploaded: UploadedAttachmentPayload = await uploadFileToDrive({
+            file: item.file,
+            year: Number.isInteger(parsedYear) ? parsedYear : defaultYear,
+            moduleFolder,
+            docStage: "LAMPIRAN",
+            onProgress: (pct) => {
+              setUploadingItems([
+                { id: item.tempId, fileName: item.file.name, progress: pct },
+              ]);
+            },
+          });
+          newlyUploaded.push({
+            tempId: item.tempId,
+            fileName: uploaded.fileName,
+            mimeType: uploaded.mimeType,
+            fileSize: uploaded.fileSize,
+            storageType: "GDRIVE",
+            driveFileId: uploaded.driveFileId,
+            fileUrl: uploaded.fileUrl,
+            docStage: "LAMPIRAN",
+            compressedFrom: uploaded.compressedFrom,
+          });
+        }
+        setUploadingItems([]);
+      }
+
+      const attachmentsPayload = [...pendingAttachments, ...newlyUploaded].map((a) => ({
         fileName: a.fileName,
         mimeType: a.mimeType,
         fileSize: a.fileSize,
@@ -508,8 +507,10 @@ export function SuratClient({
       }
 
       setLetterModalOpen(false);
+      setStagedFiles([]);
       await fetchLetters({ type: formType });
     } catch (err) {
+      setUploadingItems([]);
       showToast("error", err instanceof Error ? err.message : "Terjadi kesalahan.");
     } finally {
       setSavingLetter(false);
@@ -1591,7 +1592,45 @@ export function SuratClient({
                   </div>
                 )}
 
-                {/* Newly Uploaded Attachments */}
+                {/* Staged Local Files (uploaded only on Save) */}
+                {stagedFiles.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-blue-700">
+                      File dipilih ({stagedFiles.length} file · baru diunggah ke Drive saat Simpan):
+                    </p>
+                    {stagedFiles.map((item) => (
+                      <div
+                        key={item.tempId}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Paperclip className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                          <span className="truncate font-medium text-slate-800">
+                            {item.file.name}
+                          </span>
+                          <span className="shrink-0 text-[11px] text-slate-500">
+                            ({formatFileSize(item.file.size)})
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingLetter}
+                          onClick={() =>
+                            setStagedFiles((prev) =>
+                              prev.filter((p) => p.tempId !== item.tempId)
+                            )
+                          }
+                          className="shrink-0 rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          title="Batalkan file ini"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Newly Added External Links */}
                 {pendingAttachments.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="text-[11px] font-semibold text-emerald-700">
